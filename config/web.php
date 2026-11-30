@@ -12,24 +12,33 @@ $config = [
         '@npm'   => '@vendor/npm-asset',
     ],
     'modules' => [
-        'gridview' =>  [
-            'class' => '\kartik\grid\Module',
+        'api' =>  [
+            'class' => app\modules\api\Module::class,
         ]
     ],
     'components' => [
         'request' => [
             // !!! insert a secret key in the following (if it is empty) - this is required by cookie validation
             'cookieValidationKey' => 'giunwh4789thw39502398hmv',
+            'enableCsrfValidation' => false,
+            'parsers' => [
+                'application/json' => yii\web\JsonParser::class
+            ]
+        ],
+        'response' => [
+            'class' => yii\web\Response::class,
+            'format' => yii\web\Response::FORMAT_JSON
         ],
         'cache' => [
             'class' => 'yii\caching\FileCache',
         ],
         'user' => [
             'identityClass' => 'app\models\User',
-            'enableAutoLogin' => true,
+            'enableAutoLogin' => false,
+            'enableSession' => false
         ],
         'errorHandler' => [
-            'errorAction' => 'site/error',
+            'class' => app\modules\api\components\JsonErrorHandler::class,
         ],
         'mailer' => [
             'class' => \yii\symfonymailer\Mailer::class,
@@ -50,27 +59,36 @@ $config = [
         'urlManager' => [
             'enablePrettyUrl' => true,
             'showScriptName' => false,
-            'rules' => [],
+            'enableStrictParsing' => true,
+            'rules' => [
+                'GET api/health' => 'api/health/index',
+
+                'POST api/register' => 'api/auth/register',
+                'POST api/login'    => 'api/auth/login',
+                'POST api/logout'   => 'api/auth/logout',
+
+                'GET api/posts'               => 'api/post/index',
+                'POST api/posts'              => 'api/post/create',
+                'GET api/posts/<id:\d+>'      => 'api/post/view',
+                'PATCH api/posts/<id:\d+>'    => 'api/post/update',
+                'DELETE api/posts/<id:\d+>'   => 'api/post/delete',
+
+                'GET api/categories'             => 'api/category/index',
+                'POST api/categories'            => 'api/category/create',
+                'GET api/categories/<id:\d+>'    => 'api/category/view',
+                'PATCH api/categories/<id:\d+>'  => 'api/category/update',
+                'DELETE api/categories/<id:\d+>' => 'api/category/delete',
+
+                'POST api/requests'             => 'api/request/create',
+                'GET api/requests'              => 'api/request/index',
+                'PATCH api/requests/<id:\d+>'   => 'api/request/update',
+
+                'GET api/users'               => 'api/user/index',
+                'PATCH api/users/<id:\d+>'    => 'api/user/update',
+                'DELETE api/users/<id:\d+>'   => 'api/user/delete',
+            ],
         ],
     ],
     'params' => $params,
 ];
-
-if (YII_ENV_DEV) {
-    // configuration adjustments for 'dev' environment
-    $config['bootstrap'][] = 'debug';
-    $config['modules']['debug'] = [
-        'class' => 'yii\debug\Module',
-        // uncomment the following to add your IP if you are not connecting from localhost.
-        'allowedIPs' => ['*'],
-    ];
-
-    $config['bootstrap'][] = 'gii';
-    $config['modules']['gii'] = [
-        'class' => 'yii\gii\Module',
-        // uncomment the following to add your IP if you are not connecting from localhost.
-        'allowedIPs' => ['*'],
-    ];
-}
-
 return $config;

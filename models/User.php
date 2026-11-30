@@ -2,6 +2,8 @@
 
 namespace app\models;
 
+use app\utils\Helpers;
+use Override;
 use Yii;
 
 /**
@@ -19,10 +21,8 @@ use Yii;
  * @property Request[] $requests
  * @property UserRole[] $userRoles
  */
-class User extends \yii\db\ActiveRecord
+class User extends \yii\db\ActiveRecord implements \yii\web\IdentityInterface
 {
-
-
     /**
      * {@inheritdoc}
      */
@@ -102,4 +102,52 @@ class User extends \yii\db\ActiveRecord
         return $this->hasMany(UserRole::class, ['userId' => 'id']);
     }
 
+    //  My edits
+
+    public static function findIdentity($id)
+    {
+        return static::findOne($id);
+    }
+
+    public static function findIdentityByAccessToken($token, $type = null)
+    {
+        $token = (string) $token;
+        if ($token === '') return null;
+        
+        $authToken = AuthToken::find()
+            ->where(['token' => Helpers::hashToken($token)])
+            ->andWhere(['>', 'expiresAt', date('Y-m-d H:i:s')])
+            ->one();
+
+        return $authToken ? $authToken->user : null;
+    }
+
+    public function getId()
+    {
+        return (string) $this->id;
+    }
+
+    public function getAuthKey()
+    {
+        return hash_hmac('sha256', (string) $this->id, $this->password);
+    }
+
+    public function validateAuthKey($authKey)
+    {
+        return is_string($authKey) 
+            && $authKey !== '' 
+            && hash_equals($this->getAuthKey(), $authKey);
+    }
+
+    public static function findByEmail($email)
+    {
+        return static::findOne(['email' => $email]);
+    }
+
+    public function validatePassword($password)
+    {   
+        return Yii::$app->security->validatePassword($password, $this->password);
+    }
+
+    //  My edits
 }
