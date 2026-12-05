@@ -61,6 +61,11 @@ $config = [
             'showScriptName' => false,
             'enableStrictParsing' => true,
             'rules' => [
+                '' => [
+                    'pattern' => '',
+                    'route' => 'api/health/index',
+                    'verb' => ['GET', 'HEAD']
+                ],
                 'GET api/health' => 'api/health/index',
 
                 'POST api/register' => 'api/auth/register',
