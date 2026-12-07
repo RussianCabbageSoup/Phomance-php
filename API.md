@@ -1,0 +1,374 @@
+# API
+
+*Все маршруты под `/api`, кроме `GET /`.*
+*Ответы — JSON (`Content-Type: application/json; charset=UTF-8`); заголовок `Accept` игнорируется.*
+*Базовый адрес в примерах — `{host}`. Прод: `http://k-belchenko.xn--80ahdri7a.site`.*
+
+# Содержание
+
+- [Общие ошибки](#общие-ошибки)
+- [Авторизация](#авторизация)
+- [Health](#health)
+  - [`GET /`](#get-)
+  - [`GET /api/health`](#get-apihealth)
+- [Пользователь](#пользователь)
+  - [`POST /api/register`](#post-apiregister)
+  - [`POST /api/login`](#post-apilogin)
+  - [`POST /api/logout`](#post-apilogout)
+- [Посты](#посты)
+  - [`GET /api/posts`](#get-apiposts)
+  - [`GET /api/posts/{id}`](#get-apipostsid)
+- [Категории](#категории)
+  - [`GET /api/categories`](#get-apicategories)
+  - [`GET /api/categories/{id}`](#get-apicategoriesid)
+
+---
+
+# Общие ошибки
+
+*Формат ответа — `{"error":{"code":...,"message":"...","errors":...}}`. Поле `errors` содержит ошибки по полям, если они есть; иначе `[]`.*
+
+```json
+{
+  "error": {
+    "code": 400,
+    "message": "Bad Request",
+    "errors": []
+  }
+}
+```
+
+| Код | Условие | Тело ответа |
+|---|---|---|
+| `400` | Некорректный JSON в теле запроса | `message`: `Bad Request`, `errors`: `[]` |
+| `404` | Маршрут не найден | `message`: `GET /api/... is not found`, `errors`: `{"route":["..."]}` |
+| `500` | Внутренняя ошибка | `message`: `Internal server error`, `errors`: `[]` |
+
+---
+
+# Авторизация
+
+*Для защищённых методов достаточно одного из двух способов.*
+
+**Bearer-токен**
+
+```
+Authorization: Bearer {token}
+```
+
+*`{token}` — поле `token` из ответа `POST /api/login`.*
+
+**Cookie**
+
+*`POST /api/login` дополнительно ставит cookie `auth_token`.*
+
+| Атрибут | Значение |
+|---|---|
+| `Max-Age` | `2592000` (30 дней) |
+| `Expires` | совпадает с `expiresAt` токена |
+| `Path` | `/` |
+| `HttpOnly` | да |
+| `SameSite` | `Lax` |
+| `Secure` | нет — поддомен работает по HTTP, включить после настройки HTTPS |
+
+*Cookie подписывается Yii: подставить в неё сырой токен из JSON вручную нельзя — только получить при логине.*
+
+*CSRF-валидация сейчас отключена (`enableCsrfValidation = false`).*
+
+*`POST /api/logout` удаляет токен из БД и стирает cookie.*
+
+---
+
+# Health
+
+## `GET /`
+
+*Проверка доступности приложения. Поддерживается также `HEAD /` (без тела).*
+
+**Параметры запроса**
+
+| Params | Query | Body |
+|---|---|---|
+| — | — | — |
+
+**Пример ответа**
+```json
+{ "message": "OK" }
+```
+
+---
+
+## `GET /api/health`
+
+*То же, что `GET /`.*
+
+**Параметры запроса**
+
+| Params | Query | Body |
+|---|---|---|
+| — | — | — |
+
+**Пример ответа**
+```json
+{ "message": "OK" }
+```
+
+---
+
+# Пользователь
+
+## `POST /api/register`
+
+*Создаёт пользователя и назначает роль `USER`. Подтверждение email не требуется. Метод публичный.*
+
+**Параметры запроса**
+
+| Params | Query | Body |
+|---|---|---|
+| — | — | `username` — до 255 символов, уникальный<br>`email` — валидный email, уникальный<br>`password` — минимум 6 символов |
+
+*`Content-Type: application/json`; поддерживается также `application/x-www-form-urlencoded`.*
+
+**Пример запроса**
+```json
+{
+  "email": "user@example.com",
+  "username": "user",
+  "password": "paSSword123"
+}
+```
+
+**Пример ответа** — `201 Created`
+```json
+{
+  "message": "Успешная регистрация",
+  "user": {
+    "id": 7,
+    "username": "user",
+    "email": "user@example.com"
+  }
+}
+```
+
+**Ошибки**
+
+| Код | Условие |
+|---|---|
+| `400` | некорректный JSON в теле |
+| `422` | пустые `username` / `email` / `password`; невалидный email; пароль короче 6 символов; занятые `username` / `email` |
+| `500` | не настроена роль `USER` или ошибка записи в БД |
+
+---
+
+## `POST /api/login`
+
+*Проверяет email и пароль, возвращает `201`, токен в теле и cookie `auth_token`. Метод публичный.*
+
+**Параметры запроса**
+
+| Params | Query | Body |
+|---|---|---|
+| — | — | `email`<br>`password` |
+
+**Пример запроса**
+```json
+{
+  "email": "user@example.com",
+  "password": "paSSword123"
+}
+```
+
+**Пример ответа** — `201 Created`
+```json
+{
+  "token": "grtSuc2iNjmbETnUU17FjrmyEpvE0HlYUVves9TmKouJZcOM",
+  "expiresAt": "2027-01-06 10:15:00",
+  "user": {
+    "id": 7,
+    "username": "user",
+    "email": "user@example.com"
+  }
+}
+```
+
+*+ заголовок `Set-Cookie: auth_token=...; Max-Age=2592000; path=/; HttpOnly; SameSite=Lax`.*
+
+*`expiresAt` — UTC, формат `Y-m-d H:i:s`; срок жизни токена — 30 дней.*
+
+**Ошибки**
+
+| Код | Условие |
+|---|---|
+| `400` | некорректный JSON в теле |
+| `401` | неверный email или пароль; пустые `email` / `password` |
+| `500` | не удалось сохранить токен |
+
+---
+
+## `POST /api/logout`
+
+*Удаляет текущий токен из БД и стирает cookie. Требует авторизации.*
+
+**Параметры запроса**
+
+| Params | Query | Body |
+|---|---|---|
+| — | — | — |
+
+*Учётные данные — `Authorization: Bearer {token}` или cookie `auth_token`.*
+
+**Пример ответа** — `204 No Content`, тело отсутствует
+
+*+ заголовок `Set-Cookie: auth_token=deleted; expires=Thu, 01 Jan 1970 00:00:01 GMT; Max-Age=0; path=/; HttpOnly; SameSite=Lax`.*
+
+**Ошибки**
+
+| Код | Условие |
+|---|---|
+| `401` | нет cookie и заголовка `Authorization`; токен невалиден или просрочен |
+
+---
+
+# Посты
+
+## `GET /api/posts`
+
+*Публичный список всех постов с автором и категориями. Новые сверху (`createdAt DESC, id DESC`). Пагинации нет.*
+
+**Параметры запроса**
+
+| Params | Query | Body |
+|---|---|---|
+| — | — | — |
+
+**Пример ответа**
+```json
+[
+  {
+    "id": 42,
+    "title": "Закат над морем",
+    "description": "Вечерний снимок с пляжа",
+    "user_id": 7,
+    "user": { "id": 7, "username": "belchenko" },
+    "photo": "/uploads/posts/42.jpg",
+    "created_at": "2026-11-13T10:15:00+00:00",
+    "categories": [
+      { "id": 1, "name": "Природа" },
+      { "id": 3, "name": "Море" }
+    ]
+  },
+  {
+    "id": 41,
+    "title": "Утренний город",
+    "description": "Улица до начала рабочего дня",
+    "user_id": 7,
+    "user": { "id": 7, "username": "belchenko" },
+    "photo": "/uploads/posts/41.jpg",
+    "created_at": "2026-11-12T08:30:00+00:00",
+    "categories": [
+      { "id": 2, "name": "Город" }
+    ]
+  }
+]
+```
+
+*`photo` — путь к файлу в файловом хранилище. `created_at` — ISO 8601 (UTC).*
+
+**Ошибки**
+
+| Код | Условие |
+|---|---|
+| `500` | ошибка БД |
+
+---
+
+## `GET /api/posts/{id}`
+
+*Один пост. Формат объекта совпадает с элементом списка. Публичный.*
+
+**Параметры запроса**
+
+| Params | Query | Body |
+|---|---|---|
+| `id` — целое число | — | — |
+
+**Пример ответа**
+```json
+{
+  "id": 42,
+  "title": "Закат над морем",
+  "description": "Вечерний снимок с пляжа",
+  "user_id": 7,
+  "user": { "id": 7, "username": "belchenko" },
+  "photo": "/uploads/posts/42.jpg",
+  "created_at": "2026-11-13T10:15:00+00:00",
+  "categories": [
+    { "id": 1, "name": "Природа" },
+    { "id": 3, "name": "Море" }
+  ]
+}
+```
+
+**Ошибки**
+
+| Код | Условие |
+|---|---|
+| `404` | пост не найден — `Post not found` |
+| `404` | `{id}` не число — route-style `GET /api/posts/abc is not found` |
+| `500` | ошибка БД |
+
+---
+
+# Категории
+
+## `GET /api/categories`
+
+*Публичный справочник категорий, отсортирован по `name` (при равенстве — по `id`).*
+
+**Параметры запроса**
+
+| Params | Query | Body |
+|---|---|---|
+| — | — | — |
+
+**Пример ответа**
+```json
+[
+  { "id": 3, "name": "DAWN" },
+  { "id": 5, "name": "NATURE" },
+  { "id": 2, "name": "NIGHT" },
+  { "id": 4, "name": "PEOPLE" },
+  { "id": 1, "name": "TOWN" }
+]
+```
+
+**Ошибки**
+
+| Код | Условие |
+|---|---|
+| `500` | ошибка БД |
+
+---
+
+## `GET /api/categories/{id}`
+
+*Одна категория. Публичный.*
+
+**Параметры запроса**
+
+| Params | Query | Body |
+|---|---|---|
+| `id` — целое число | — | — |
+
+**Пример ответа**
+```json
+{ "id": 3, "name": "DAWN" }
+```
+
+**Ошибки**
+
+| Код | Условие |
+|---|---|
+| `404` | категория не найдена — `Category not found` |
+| `404` | `{id}` не число — route-style `GET /api/categories/abc is not found` |
+| `500` | ошибка БД |
