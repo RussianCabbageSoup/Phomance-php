@@ -15,7 +15,9 @@ use Yii;
 class Role extends \yii\db\ActiveRecord
 {
 
-
+    public const USER = 'USER';
+    public const CREATOR = 'CREATOR';
+    public const ADMIN = 'ADMIN';
     /**
      * {@inheritdoc}
      */
@@ -56,5 +58,4 @@ class Role extends \yii\db\ActiveRecord
     {
         return $this->hasMany(UserRole::class, ['roleId' => 'id']);
     }
-
 }

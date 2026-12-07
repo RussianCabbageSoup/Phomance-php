@@ -15,15 +15,21 @@ class SignupForm extends Model
     {
         return [
             [['username', 'email', 'password'], 'required'],
+            ['username', 'trim'],
+            ['username', 'string', 'max' => 255],
+            ['username', 'unique', 'targetClass' => User::class],
+            ['email', 'trim'],
             ['email', 'email'],
-            [['username', 'email'], 'unique', 'targetClass' => User::class],
+            ['email', 'unique', 'targetClass' => User::class],
             ['password', 'string', 'min' => 6],
         ];
     }
 
     public function signup()
     {
-        if (!$this->validate()) return null;
+        if (!$this->validate()) {
+            return null;
+        }
 
         $user = new User();
         $user->username = $this->username;
