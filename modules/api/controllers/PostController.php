@@ -3,6 +3,8 @@
 namespace app\modules\api\controllers;
 
 use app\models\Post;
+use app\modules\api\exceptions\ApiException;
+
 use yii\rest\Controller;
 
 class PostController extends Controller
@@ -22,7 +24,22 @@ class PostController extends Controller
             ->orderBy(['createdAt' => SORT_DESC, 'id' => SORT_DESC])
             ->all();
 
-        return array_map(fn (Post $post) => $this->serializePost($post), $posts);
+        return array_map(fn(Post $post) => $this->serializePost($post), $posts);
+    }
+
+
+    public function actionView($id)
+    {
+        $post = Post::find()
+            ->where(['id' => (int) $id])
+            ->with(['user', 'postCategories.category'])
+            ->one();
+
+        if ($post === null) {
+            throw new ApiException(404, 'Post not found');
+        }
+
+        return $this->serializePost($post);
     }
 
     protected function serializePost(Post $post): array
