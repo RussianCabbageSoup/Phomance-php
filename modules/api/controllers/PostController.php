@@ -193,6 +193,61 @@ class PostController extends Controller
         ];
     }
 
+    public function actionDelete($id)
+    {
+        $user = $this->currentUser();
+
+        $post = Post::find()
+            ->where(['id' => (int) $id])
+            ->with(['user', 'postCategories.category'])
+            ->one();
+
+        if ($post === null) {
+            throw new ApiException(404, 'Post not found');
+        }
+
+        if (!$user->hasRole(Role::ADMIN) && (int) $post->userId !== (int) $user->id) {
+            throw new ApiException(403, 'Forbidden', [
+                'post' => ['You can delete only your own posts.'],
+            ]);
+        }
+
+        $deletedPost = $this->serializePost($post);
+        $filePath = $this->resolvePhotoFilePath($post->path);
+
+        if (!$post->delete()) {
+            throw new ApiException(500, 'Unable to delete post', $post->getErrors());
+        }
+
+        if ($filePath !== null && is_file($filePath)) {
+            @unlink($filePath);
+        }
+
+        return [
+            'message' => 'Post deleted',
+            'deleted_post' => $deletedPost,
+        ];
+    }
+
+    protected function resolvePhotoFilePath(?string $publicPath): ?string
+    {
+        if (!is_string($publicPath) || $publicPath === '') {
+            return null;
+        }
+
+        $normalized = '/' . ltrim(str_replace('\\', '/', $publicPath), '/');
+        if (strpos($normalized, '/uploads/posts/') !== 0) {
+            return null;
+        }
+
+        $fileName = basename($normalized);
+        if ($fileName === '' || $fileName === '.' || $fileName === '..') {
+            return null;
+        }
+
+        return Yii::getAlias('@webroot/uploads/posts') . DIRECTORY_SEPARATOR . $fileName;
+    }
+
     protected function toIso8601(?string $value): ?string
     {
         if ($value === null || $value === '') {

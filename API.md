@@ -19,6 +19,7 @@
   - [`GET /api/posts`](#get-apiposts)
   - [`GET /api/posts/{id}`](#get-apipostsid)
   - [`POST /api/posts`](#post-apiposts)
+  - [`DELETE /api/posts/{id}`](#delete-apipostsid)
 - [Категории](#категории)
   - [`GET /api/categories`](#get-apicategories)
   - [`GET /api/categories/{id}`](#get-apicategoriesid)
@@ -39,9 +40,9 @@
 ```json
 {
   "error": {
-    "code": 400,
-    "message": "Bad Request",
-    "errors": []
+    "code": <Код ошибки>,
+    "message": <Основное Сообщение>,
+    "errors": [<Массив конкретных ошибок>]
   }
 }
 ```
@@ -344,16 +345,17 @@ Authorization: Bearer {token}
 
 *`user_id` из тела игнорируется.*
 
-**Пример запроса** (`curl`)
+**Пример запроса**
 
-```bash
-curl -X POST "{host}/api/posts" \
-  -H "Authorization: Bearer {token}" \
-  -F "title=Закат над морем" \
-  -F "description=Вечерний снимок с пляжа" \
-  -F "category_ids[]=1" \
-  -F "category_ids[]=3" \
-  -F "photo=@./sunset.jpg"
+*Запрос отправляется как `multipart/form-data`, `photo` передаётся файлом.*
+
+```json
+{
+  "title": "Закат над морем",
+  "description": "Вечерний снимок с пляжа",
+  "category_ids": [1, 3],
+  "photo": "sunset.jpg"
+}
 ```
 
 **Пример ответа** — `201 Created`
@@ -389,6 +391,53 @@ curl -X POST "{host}/api/posts" \
 | `422` | `photo` отсутствует, не изображение допустимого типа или больше 10 МБ |
 | `422` | `category_ids` отсутствует или содержит несуществующие id |
 | `500` | каталог загрузки не настроен, не удалось сохранить файл или ошибка БД |
+
+---
+
+## `DELETE /api/posts/{id}`
+
+*Удаляет пост. Доступен автору поста или `ADMIN`.*
+
+*Связи `post_category` удаляются каскадом (`ON DELETE CASCADE`). Файл фотографии удаляется из `web/uploads/posts`, если путь поста начинается с `/uploads/posts/`.*
+
+**Параметры запроса**
+
+| Params | Query | Body |
+|---|---|---|
+| `id` — целое число | — | — |
+
+**Пример ответа** — `200 OK`
+
+```json
+{
+  "message": "Post deleted",
+  "deleted_post": {
+    "id": 43,
+    "title": "Закат над морем",
+    "description": "Вечерний снимок с пляжа",
+    "user_id": 7,
+    "user": { "id": 7, "username": "belchenko" },
+    "photo": "/uploads/posts/post_20261208_130601_bFSFBbbYWP.jpg",
+    "created_at": "2026-12-08T13:06:01+00:00",
+    "categories": [
+      { "id": 1, "name": "TOWN" },
+      { "id": 3, "name": "DAWN" }
+    ]
+  }
+}
+```
+
+*`deleted_post` — снимок удалённого поста в формате `GET /api/posts/{id}`.*
+
+**Ошибки**
+
+| Код | Условие |
+|---|---|
+| `401` | нет cookie и заголовка `Authorization`; токен невалиден или просрочен |
+| `403` | пользователь не автор поста и не `ADMIN` — `Forbidden`, ошибка в `errors.post` |
+| `404` | пост не найден — `Post not found` |
+| `404` | `{id}` не число — route-style `DELETE /api/posts/abc is not found` |
+| `500` | ошибка БД — `Unable to delete post` |
 
 ---
 
