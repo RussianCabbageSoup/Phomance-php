@@ -9,6 +9,10 @@ nbproject
 .project
 .settings
 
+# uploaded files
+/web/uploads/posts/*
+!/web/uploads/posts/.gitkeep
+
 # windows thumbnail cache
 Thumbs.db
 
