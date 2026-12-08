@@ -24,6 +24,7 @@
 - [Заявки](#заявки)
   - [`POST /api/requests`](#post-apirequests)
   - [`GET /api/requests`](#get-apirequests)
+  - [`PATCH /api/requests/{id}`](#patch-apirequestsid)
 
 ---
 
@@ -468,3 +469,52 @@ Authorization: Bearer {token}
 | `403` | у пользователя нет роли `ADMIN` — `Forbidden`, в `errors.role` требуется роль |
 | `422` | `status` не из списка — `Status must be one of: AWAITING, APPROVED, REJECTED` |
 | `500` | ошибка БД |
+
+---
+
+## `PATCH /api/requests/{id}`
+
+*Модерация заявки. Только `ADMIN`. Переводит заявку из `AWAITING` в `APPROVED` или `REJECTED`. При одобрении пользователю выдаётся роль `CREATOR` (если её ещё нет).*
+
+**Параметры запроса**
+
+| Params | Query | Body |
+|---|---|---|
+| `id` — целое число | — | `status` — `APPROVED` или `REJECTED` (регистр не важен) |
+
+**Пример запроса**
+```json
+{ "status": "APPROVED" }
+```
+
+**Пример ответа** — `200 OK`
+```json
+{
+  "message": "Request approved",
+  "request": {
+    "id": 1,
+    "user_id": 6,
+    "user": {
+      "id": 6,
+      "username": "test3",
+      "email": "test3@mail.ru"
+    },
+    "status": "APPROVED",
+    "created_at": "2026-12-08T11:16:58+00:00"
+  }
+}
+```
+
+*Для отказа: `{ "status": "REJECTED" }` и `"message": "Request rejected"`. Роль при этом не выдаётся, заявка остаётся в истории — пользователь может подать новую.*
+
+**Ошибки**
+
+| Код | Условие |
+|---|---|
+| `401` | нет cookie и заголовка `Authorization`; токен невалиден или просрочен |
+| `403` | у пользователя нет роли `ADMIN` — `Forbidden` |
+| `404` | заявка не найдена — `Request not found` |
+| `404` | `{id}` не число — route-style `PATCH /api/requests/abc is not found` |
+| `409` | заявка уже обработана (статус не `AWAITING`) — `Request has already been processed` |
+| `422` | `status` отсутствует или не `APPROVED`/`REJECTED` — `Status must be one of: APPROVED, REJECTED` |
+| `500` | не настроена роль `CREATOR` или ошибка записи в БД |

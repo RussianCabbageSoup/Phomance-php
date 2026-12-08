@@ -4,6 +4,7 @@ namespace app\modules\api\controllers;
 
 use app\models\Request;
 use app\models\Role;
+use app\models\UserRole;
 use app\modules\api\components\CookieAuth;
 use app\modules\api\components\RoleGuardTrait;
 use app\modules\api\exceptions\ApiException;
@@ -97,6 +98,85 @@ class RequestController extends Controller
                 'status' => $request->status,
                 'created_at' => date(DATE_ATOM, strtotime($request->createdAt)),
             ],
+        ];
+    }
+
+    public function actionUpdate($id)
+    {
+        $this->requireAnyRole(Role::ADMIN);
+
+        $request = Request::find()
+            ->where(['id' => (int) $id])
+            ->with('user')
+            ->one();
+
+        if ($request === null) {
+            throw new ApiException(404, 'Request not found');
+        }
+
+        $body = Yii::$app->request->getBodyParams();
+        $status = '';
+
+        if (is_array($body) && isset($body['status']) && is_string($body['status'])) {
+            $status = strtoupper(trim($body['status']));
+        }
+
+        if (!in_array($status, [Request::STATUS_APPROVED, Request::STATUS_REJECTED], true)) {
+            throw new ApiException(422, 'Validation error', [
+                'status' => ['Status must be one of: ' . Request::STATUS_APPROVED . ', ' . Request::STATUS_REJECTED],
+            ]);
+        }
+
+        if (!$request->isAwaiting()) {
+            throw new ApiException(409, 'Request has already been processed');
+        }
+
+        $transaction = Yii::$app->db->beginTransaction();
+        try {
+            $updated = Request::updateAll(
+                ['status' => $status],
+                ['id' => (int) $request->id, 'status' => Request::STATUS_AWAITING]
+            );
+
+            if ($updated === 0) {
+                throw new ApiException(409, 'Request has already been processed');
+            }
+
+            if ($status === Request::STATUS_APPROVED) {
+                $role = Role::findOne(['name' => Role::CREATOR]);
+
+                if ($role === null) {
+                    throw new ApiException(500, 'Role "CREATOR" is not configured');
+                }
+
+                $alreadyAssigned = UserRole::find()
+                    ->where(['userId' => (int) $request->userId, 'roleId' => (int) $role->id])
+                    ->exists();
+
+                if (!$alreadyAssigned) {
+                    $userRole = new UserRole();
+                    $userRole->userId = (int) $request->userId;
+                    $userRole->roleId = (int) $role->id;
+
+                    if (!$userRole->save()) {
+                        throw new ApiException(500, 'Unable to assign role CREATOR', $userRole->getErrors());
+                    }
+                }
+            }
+
+            $transaction->commit();
+        } catch (\Throwable $e) {
+            if ($transaction->getIsActive()) {
+                $transaction->rollBack();
+            }
+            throw $e;
+        }
+
+        $request->refresh();
+
+        return [
+            'message' => $status === Request::STATUS_APPROVED ? 'Request approved' : 'Request rejected',
+            'request' => $this->serializeRequest($request),
         ];
     }
 
