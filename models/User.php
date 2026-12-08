@@ -113,7 +113,7 @@ class User extends \yii\db\ActiveRecord implements \yii\web\IdentityInterface
     {
         $token = (string) $token;
         if ($token === '') return null;
-        
+
         $authToken = AuthToken::find()
             ->where(['token' => Helpers::hashToken($token)])
             ->andWhere(['>', 'expiresAt', date('Y-m-d H:i:s')])
@@ -134,8 +134,8 @@ class User extends \yii\db\ActiveRecord implements \yii\web\IdentityInterface
 
     public function validateAuthKey($authKey)
     {
-        return is_string($authKey) 
-            && $authKey !== '' 
+        return is_string($authKey)
+            && $authKey !== ''
             && hash_equals($this->getAuthKey(), $authKey);
     }
 
@@ -145,9 +145,42 @@ class User extends \yii\db\ActiveRecord implements \yii\web\IdentityInterface
     }
 
     public function validatePassword($password)
-    {   
+    {
         return Yii::$app->security->validatePassword($password, $this->password);
     }
 
-    //  My edits
+    private ?array $roleNamesCache = null;
+
+    public function getRoleNames(): array
+    {
+        if ($this->roleNamesCache !== null) {
+            return $this->roleNamesCache;
+        }
+
+        if ($this->isNewRecord || $this->id === null) {
+            return $this->roleNamesCache = [];
+        }
+
+        return $this->roleNamesCache = Role::find()
+            ->select('name')
+            ->innerJoinWith('userRoles')
+            ->where(['user_role.userId' => $this->id])
+            ->distinct()
+            ->orderBy(['name' => SORT_ASC])
+            ->column();
+    }
+
+    public function refreshRoles(): void
+    {
+        $this->roleNamesCache = null;
+    }
+
+    public function hasRole(string $role): bool
+    {
+        if ($this->roleNamesCache !== null) {
+            return in_array($role, $this->roleNamesCache, true);
+        }
+
+        return in_array($role, $this->getRoleNames(), true);
+    }
 }

@@ -21,6 +21,9 @@
 - [Категории](#категории)
   - [`GET /api/categories`](#get-apicategories)
   - [`GET /api/categories/{id}`](#get-apicategoriesid)
+- [Заявки](#заявки)
+  - [`POST /api/requests`](#post-apirequests)
+  - [`GET /api/requests`](#get-apirequests)
 
 ---
 
@@ -371,4 +374,97 @@ Authorization: Bearer {token}
 |---|---|
 | `404` | категория не найдена — `Category not found` |
 | `404` | `{id}` не число — route-style `GET /api/categories/abc is not found` |
+| `500` | ошибка БД |
+
+---
+
+# Заявки
+
+*Заявка на роль `CREATOR`. Статусы: `AWAITING` (на рассмотрении), `APPROVED` (одобрена), `REJECTED` (отклонена).*
+
+## `POST /api/requests`
+
+*Подаёт заявку от имени текущего пользователя. Требует авторизации; тело запроса пустое. Новая заявка получает статус `AWAITING`. Повторная подача после отказа (`REJECTED`) разрешена.*
+
+**Параметры запроса**
+
+| Params | Query | Body |
+|---|---|---|
+| — | — | — |
+
+*`userId` берётся из токена и в теле не передаётся.*
+
+**Пример ответа** — `201 Created`
+```json
+{
+  "message": "Request created",
+  "request": {
+    "id": 2,
+    "user_id": 3,
+    "status": "AWAITING",
+    "created_at": "2026-12-08T11:17:19+00:00"
+  }
+}
+```
+
+*`created_at` — ISO 8601 (UTC).*
+
+**Ошибки**
+
+| Код | Условие |
+|---|---|
+| `401` | нет cookie и заголовка `Authorization`; токен невалиден или просрочен |
+| `409` | у пользователя уже есть роль `CREATOR` или `ADMIN` — `Role CREATOR is already assigned` |
+| `409` | уже есть заявка в статусе `AWAITING` — `Request is already awaiting review` |
+| `500` | ошибка записи в БД |
+
+---
+
+## `GET /api/requests`
+
+*Список заявок с данными пользователя. Только `ADMIN`. Новые сверху (`createdAt DESC, id DESC`). Пагинации нет.*
+
+**Параметры запроса**
+
+| Params | Query | Body |
+|---|---|---|
+| — | `status` — необязательный: `AWAITING`, `APPROVED` или `REJECTED` (регистр не важен) | — |
+
+**Пример ответа**
+```json
+[
+  {
+    "id": 2,
+    "user_id": 3,
+    "user": {
+      "id": 3,
+      "username": "oc_probe_iwr_1796627346",
+      "email": "oc_probe_iwr_1796627346@example.com"
+    },
+    "status": "AWAITING",
+    "created_at": "2026-12-08T11:17:19+00:00"
+  },
+  {
+    "id": 1,
+    "user_id": 6,
+    "user": {
+      "id": 6,
+      "username": "test3",
+      "email": "test3@mail.ru"
+    },
+    "status": "AWAITING",
+    "created_at": "2026-12-08T11:16:58+00:00"
+  }
+]
+```
+
+*Без параметра `status` возвращаются заявки во всех статусах. `created_at` — ISO 8601 (UTC).*
+
+**Ошибки**
+
+| Код | Условие |
+|---|---|
+| `401` | нет cookie и заголовка `Authorization`; токен невалиден или просрочен |
+| `403` | у пользователя нет роли `ADMIN` — `Forbidden`, в `errors.role` требуется роль |
+| `422` | `status` не из списка — `Status must be one of: AWAITING, APPROVED, REJECTED` |
 | `500` | ошибка БД |

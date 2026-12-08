@@ -10,13 +10,21 @@ use Yii;
  * @property int $id
  * @property int $userId
  * @property string $createdAt
- * @property int $isConfirmed
+ * @property string $status
  *
  * @property User $user
  */
 class Request extends \yii\db\ActiveRecord
 {
+    public const STATUS_AWAITING = 'AWAITING';
+    public const STATUS_APPROVED = 'APPROVED';
+    public const STATUS_REJECTED = 'REJECTED';
 
+    public const STATUSES = [
+        self::STATUS_AWAITING,
+        self::STATUS_APPROVED,
+        self::STATUS_REJECTED,
+    ];
 
     /**
      * {@inheritdoc}
@@ -32,10 +40,12 @@ class Request extends \yii\db\ActiveRecord
     public function rules()
     {
         return [
-            [['isConfirmed'], 'default', 'value' => 0],
+            [['status'], 'default', 'value' => self::STATUS_AWAITING],
             [['userId'], 'required'],
-            [['userId', 'isConfirmed'], 'integer'],
+            [['userId'], 'integer'],
             [['createdAt'], 'safe'],
+            [['status'], 'string'],
+            [['status'], 'in', 'range' => self::STATUSES],
             [['userId'], 'exist', 'skipOnError' => true, 'targetClass' => User::class, 'targetAttribute' => ['userId' => 'id']],
         ];
     }
@@ -49,7 +59,7 @@ class Request extends \yii\db\ActiveRecord
             'id' => 'ID',
             'userId' => 'User ID',
             'createdAt' => 'Created At',
-            'isConfirmed' => 'Is Confirmed',
+            'status' => 'Status',
         ];
     }
 
@@ -63,4 +73,18 @@ class Request extends \yii\db\ActiveRecord
         return $this->hasOne(User::class, ['id' => 'userId']);
     }
 
+    public function isAwaiting(): bool
+    {
+        return $this->status === self::STATUS_AWAITING;
+    }
+
+    public function isApproved(): bool
+    {
+        return $this->status === self::STATUS_APPROVED;
+    }
+
+    public function isRejected(): bool
+    {
+        return $this->status === self::STATUS_REJECTED;
+    }
 }
