@@ -21,6 +21,9 @@
 - [Категории](#категории)
   - [`GET /api/categories`](#get-apicategories)
   - [`GET /api/categories/{id}`](#get-apicategoriesid)
+  - [`POST /api/categories`](#post-apicategories)
+  - [`PATCH /api/categories/{id}`](#patch-apicategoriesid)
+  - [`DELETE /api/categories/{id}`](#delete-apicategoriesid)
 - [Заявки](#заявки)
   - [`POST /api/requests`](#post-apirequests)
   - [`GET /api/requests`](#get-apirequests)
@@ -375,6 +378,105 @@ Authorization: Bearer {token}
 |---|---|
 | `404` | категория не найдена — `Category not found` |
 | `404` | `{id}` не число — route-style `GET /api/categories/abc is not found` |
+| `500` | ошибка БД |
+
+---
+
+## `POST /api/categories`
+
+*Создаёт категорию. Только `ADMIN`.*
+
+**Параметры запроса**
+
+| Params | Query | Body |
+|---|---|---|
+| — | — | `name` — строка, обязательная, до 255 символов, уникальная |
+
+**Пример запроса**
+```json
+{ "name": "ARCHITECTURE" }
+```
+
+**Пример ответа** — `201 Created`
+```json
+{
+  "message": "Category created",
+  "category": { "id": 6, "name": "ARCHITECTURE" }
+}
+```
+
+**Ошибки**
+
+| Код | Условие |
+|---|---|
+| `401` | нет cookie и заголовка `Authorization`; токен невалиден или просрочен |
+| `403` | у пользователя нет роли `ADMIN` — `Forbidden` |
+| `422` | `name` отсутствует, пустое, длиннее 255 символов или уже занято — `Validation error`, ошибки в `errors.name` |
+| `500` | ошибка БД |
+
+---
+
+## `PATCH /api/categories/{id}`
+
+*Переименовывает категорию. Только `ADMIN`.*
+
+**Параметры запроса**
+
+| Params | Query | Body |
+|---|---|---|
+| `id` — целое число | — | `name` — строка, обязательная, до 255 символов, уникальная |
+
+**Пример запроса**
+```json
+{ "name": "URBAN" }
+```
+
+**Пример ответа** — `200 OK`
+```json
+{
+  "message": "Category updated",
+  "category": { "id": 1, "name": "URBAN" }
+}
+```
+
+**Ошибки**
+
+| Код | Условие |
+|---|---|
+| `401` | нет cookie и заголовка `Authorization`; токен невалиден или просрочен |
+| `403` | у пользователя нет роли `ADMIN` — `Forbidden` |
+| `404` | категория не найдена — `Category not found` |
+| `404` | `{id}` не число — route-style `PATCH /api/categories/abc is not found` |
+| `422` | `name` отсутствует, пустое, длиннее 255 символов или уже занято — `Validation error`, ошибки в `errors.name` |
+| `500` | ошибка БД |
+
+---
+
+## `DELETE /api/categories/{id}`
+
+*Удаляет категорию. Только `ADMIN`.*
+
+*Связи `post_category` удаляются каскадом (`ON DELETE CASCADE`), сами посты остаются — они просто перестают быть привязанными к этой категории.*
+
+**Параметры запроса**
+
+| Params | Query | Body |
+|---|---|---|
+| `id` — целое число | — | — |
+
+**Пример ответа** — `200 OK`
+```json
+{ "message": "Category deleted" }
+```
+
+**Ошибки**
+
+| Код | Условие |
+|---|---|
+| `401` | нет cookie и заголовка `Authorization`; токен невалиден или просрочен |
+| `403` | у пользователя нет роли `ADMIN` — `Forbidden` |
+| `404` | категория не найдена — `Category not found` |
+| `404` | `{id}` не число — route-style `DELETE /api/categories/abc is not found` |
 | `500` | ошибка БД |
 
 ---

@@ -19,6 +19,12 @@ REST API фотогалереи на Yii2. Пользователи регист
 | `GET /api/posts/{id}` | один пост | нет |
 | `GET /api/categories` | список категорий | нет |
 | `GET /api/categories/{id}` | одна категория | нет |
+| `POST /api/categories` | создание категории | `ADMIN` |
+| `PATCH /api/categories/{id}` | переименование категории | `ADMIN` |
+| `DELETE /api/categories/{id}` | удаление категории | `ADMIN` |
+| `POST /api/requests` | заявка на роль `CREATOR` | да |
+| `GET /api/requests` | список заявок | `ADMIN` |
+| `PATCH /api/requests/{id}` | модерация заявки | `ADMIN` |
 
 Полное описание запросов, ответов и ошибок — в [API.md](API.md).
 
