@@ -17,6 +17,7 @@ REST API фотогалереи на Yii2. Пользователи регист
 | `POST /api/logout` | выход, удаление токена и cookie | да |
 | `GET /api/posts` | список постов с автором и категориями | нет |
 | `GET /api/posts/{id}` | один пост | нет |
+| `POST /api/posts` | создание поста с фото (multipart/form-data) | `CREATOR` / `ADMIN` |
 | `GET /api/categories` | список категорий | нет |
 | `GET /api/categories/{id}` | одна категория | нет |
 | `POST /api/categories` | создание категории | `ADMIN` |

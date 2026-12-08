@@ -18,6 +18,7 @@
 - [Посты](#посты)
   - [`GET /api/posts`](#get-apiposts)
   - [`GET /api/posts/{id}`](#get-apipostsid)
+  - [`POST /api/posts`](#post-apiposts)
 - [Категории](#категории)
   - [`GET /api/categories`](#get-apicategories)
   - [`GET /api/categories/{id}`](#get-apicategoriesid)
@@ -323,6 +324,71 @@ Authorization: Bearer {token}
 | `404` | пост не найден — `Post not found` |
 | `404` | `{id}` не число — route-style `GET /api/posts/abc is not found` |
 | `500` | ошибка БД |
+
+---
+
+## `POST /api/posts`
+
+*Создаёт пост с фотографией. Только `CREATOR` или `ADMIN`.*
+
+*Запрос отправляется как `multipart/form-data` (не JSON). Автор берётся из токена, `created_at` выставляется сервером.*
+
+**Параметры запроса**
+
+| Params | Query | Body (multipart/form-data) |
+|---|---|---|
+| — | — | `title` — строка, обязательная, до 255 символов |
+| — | — | `description` — строка, обязательная |
+| — | — | `photo` — файл изображения, обязательный: `jpg`/`jpeg`/`png`/`webp`, до 10 МБ |
+| — | — | `category_ids[]` — id категорий, обязательны (минимум одна существующая категория). Можно передать повторяющимся полем `category_ids[]`, строкой `1,2` или JSON-массивом `[1,2]` |
+
+*`user_id` из тела игнорируется.*
+
+**Пример запроса** (`curl`)
+
+```bash
+curl -X POST "{host}/api/posts" \
+  -H "Authorization: Bearer {token}" \
+  -F "title=Закат над морем" \
+  -F "description=Вечерний снимок с пляжа" \
+  -F "category_ids[]=1" \
+  -F "category_ids[]=3" \
+  -F "photo=@./sunset.jpg"
+```
+
+**Пример ответа** — `201 Created`
+
+```json
+{
+  "message": "Post created",
+  "post": {
+    "id": 43,
+    "title": "Закат над морем",
+    "description": "Вечерний снимок с пляжа",
+    "user_id": 7,
+    "user": { "id": 7, "username": "belchenko" },
+    "photo": "/uploads/posts/post_20261208_130601_bFSFBbbYWP.jpg",
+    "created_at": "2026-12-08T13:06:01+00:00",
+    "categories": [
+      { "id": 1, "name": "TOWN" },
+      { "id": 3, "name": "DAWN" }
+    ]
+  }
+}
+```
+
+*`photo` — публичный путь к сохранённому файлу. Формат объекта `post` совпадает с `GET /api/posts/{id}`.*
+
+**Ошибки**
+
+| Код | Условие |
+|---|---|
+| `401` | нет cookie и заголовка `Authorization`; токен невалиден или просрочен |
+| `403` | у пользователя нет роли `CREATOR` или `ADMIN` — `Forbidden` |
+| `422` | ошибка валидации — `Validation error`, ошибки в `errors.title` / `errors.description` / `errors.photo` / `errors.category_ids` |
+| `422` | `photo` отсутствует, не изображение допустимого типа или больше 10 МБ |
+| `422` | `category_ids` отсутствует или содержит несуществующие id |
+| `500` | каталог загрузки не настроен, не удалось сохранить файл или ошибка БД |
 
 ---
 
