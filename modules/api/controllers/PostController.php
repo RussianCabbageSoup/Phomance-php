@@ -9,6 +9,7 @@ use app\models\Role;
 use app\modules\api\components\CookieAuth;
 use app\modules\api\components\RoleGuardTrait;
 use app\modules\api\exceptions\ApiException;
+use app\utils\Helpers;
 use Yii;
 use yii\filters\auth\CompositeAuth;
 use yii\filters\auth\HttpBearerAuth;
@@ -231,21 +232,7 @@ class PostController extends Controller
 
     protected function resolvePhotoFilePath(?string $publicPath): ?string
     {
-        if (!is_string($publicPath) || $publicPath === '') {
-            return null;
-        }
-
-        $normalized = '/' . ltrim(str_replace('\\', '/', $publicPath), '/');
-        if (strpos($normalized, '/uploads/posts/') !== 0) {
-            return null;
-        }
-
-        $fileName = basename($normalized);
-        if ($fileName === '' || $fileName === '.' || $fileName === '..') {
-            return null;
-        }
-
-        return Yii::getAlias('@webroot/uploads/posts') . DIRECTORY_SEPARATOR . $fileName;
+        return Helpers::resolvePublicFilePath($publicPath);
     }
 
     protected function toIso8601(?string $value): ?string

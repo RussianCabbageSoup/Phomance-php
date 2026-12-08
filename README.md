@@ -27,6 +27,8 @@ REST API фотогалереи на Yii2. Пользователи регист
 | `POST /api/requests` | заявка на роль `CREATOR` | да |
 | `GET /api/requests` | список заявок | `ADMIN` |
 | `PATCH /api/requests/{id}` | модерация заявки | `ADMIN` |
+| `GET /api/users` | список пользователей с ролями | `ADMIN` |
+| `DELETE /api/users/{id}` | удаление пользователя и его постов | `ADMIN` |
 
 Полное описание запросов, ответов и ошибок — в [API.md](API.md).
 

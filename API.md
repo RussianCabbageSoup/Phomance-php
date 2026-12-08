@@ -30,6 +30,9 @@
   - [`POST /api/requests`](#post-apirequests)
   - [`GET /api/requests`](#get-apirequests)
   - [`PATCH /api/requests/{id}`](#patch-apirequestsid)
+- [Пользователи](#пользователи)
+  - [`GET /api/users`](#get-apiusers)
+  - [`DELETE /api/users/{id}`](#delete-apiusersid)
 
 ---
 
@@ -735,3 +738,90 @@ Authorization: Bearer {token}
 | `409` | заявка уже обработана (статус не `AWAITING`) — `Request has already been processed` |
 | `422` | `status` отсутствует или не `APPROVED`/`REJECTED` — `Status must be one of: APPROVED, REJECTED` |
 | `500` | не настроена роль `CREATOR` или ошибка записи в БД |
+
+---
+
+# Пользователи
+
+## `GET /api/users`
+
+*Список всех пользователей с ролями. Только `ADMIN`.*
+
+**Параметры запроса**
+
+| Params | Query | Body |
+|---|---|---|
+| — | — | — |
+
+**Пример ответа** — `200 OK`
+```json
+[
+  {
+    "id": 7,
+    "username": "belchenko",
+    "email": "belchenko@example.com",
+    "roles": ["ADMIN", "USER"],
+    "created_at": "2026-12-01T09:00:00+00:00"
+  },
+  {
+    "id": 8,
+    "username": "photographer",
+    "email": "photo@example.com",
+    "roles": ["CREATOR"],
+    "created_at": "2026-12-05T14:30:00+00:00"
+  }
+]
+```
+
+*`roles` — отсортированный список имён ролей из `user_role`. Пароль и токены не возвращаются.*
+
+**Ошибки**
+
+| Код | Условие |
+|---|---|
+| `401` | нет cookie и заголовка `Authorization`; токен невалиден или просрочен |
+| `403` | у пользователя нет роли `ADMIN` — `Forbidden`, в `errors.role` требуется роль |
+| `500` | ошибка БД |
+
+---
+
+## `DELETE /api/users/{id}`
+
+*Удаляет пользователя вместе с его постами. Только `ADMIN`.*
+
+*Нельзя удалить собственный аккаунт и другого администратора. Посты, связи `post_category`, заявки, роли и токены удаляются каскадом на уровне БД (`ON DELETE CASCADE` для `post.userId`). Файлы фотографий удаляются из `web/uploads/posts`.*
+
+**Параметры запроса**
+
+| Params | Query | Body |
+|---|---|---|
+| `id` — целое число | — | — |
+
+**Пример ответа** — `200 OK`
+```json
+{
+  "message": "User deleted",
+  "deleted_user": {
+    "id": 8,
+    "username": "photographer",
+    "email": "photo@example.com",
+    "roles": ["CREATOR"],
+    "created_at": "2026-12-05T14:30:00+00:00"
+  },
+  "deleted_posts": 3
+}
+```
+
+*`deleted_posts` — количество постов, удалённых каскадом вместе с пользователем.*
+
+**Ошибки**
+
+| Код | Условие |
+|---|---|
+| `401` | нет cookie и заголовка `Authorization`; токен невалиден или просрочен |
+| `403` | у пользователя нет роли `ADMIN` — `Forbidden` |
+| `403` | попытка удалить себя — `Forbidden`, ошибка в `errors.user` |
+| `403` | попытка удалить другого `ADMIN` — `Forbidden`, ошибка в `errors.user` |
+| `404` | пользователь не найден — `User not found` |
+| `404` | `{id}` не число — route-style `DELETE /api/users/abc is not found` |
+| `500` | ошибка БД, в том числе если у пользователя есть посты, а каскад в БД не настроен |
