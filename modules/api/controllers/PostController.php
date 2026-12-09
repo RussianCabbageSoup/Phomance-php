@@ -144,7 +144,7 @@ class PostController extends Controller
         $filePath = $uploadDir . DIRECTORY_SEPARATOR . $fileName;
         $publicPath = '/uploads/posts/' . $fileName;
 
-        if (!$photo->saveAs($filePath, false)) {
+        if (!$this->saveUploadedPhoto($photo, $filePath)) {
             throw new ApiException(500, 'Unable to save uploaded photo');
         }
 
@@ -190,6 +190,176 @@ class PostController extends Controller
 
         return [
             'message' => 'Post created',
+            'post' => $this->serializePost($post),
+        ];
+    }
+
+    public function actionUpdate($id)
+    {
+        $user = $this->currentUser();
+
+        $post = Post::find()
+            ->where(['id' => (int) $id])
+            ->with(['user', 'postCategories.category'])
+            ->one();
+
+        if ($post === null) {
+            throw new ApiException(404, 'Post not found');
+        }
+
+        if (!$user->hasRole(Role::ADMIN) && (int) $post->userId !== (int) $user->id) {
+            throw new ApiException(403, 'Forbidden', [
+                'post' => ['You can update only your own posts.'],
+            ]);
+        }
+
+        $body = Yii::$app->request->getBodyParams();
+        if (!is_array($body)) {
+            $body = [];
+        }
+
+        $errors = [];
+        $updatedRows = [];
+        $hasUpdates = false;
+
+        if (array_key_exists('title', $body)) {
+            $hasUpdates = true;
+            $title = $this->readString('title');
+            if ($title === null || $title === '') {
+                $errors['title'] = ['Title cannot be blank.'];
+            } elseif (mb_strlen($title) > 255) {
+                $errors['title'] = ['Title should contain at most 255 characters.'];
+            } elseif ($title !== (string) $post->title) {
+                $post->title = $title;
+                $updatedRows[] = 'title';
+            }
+        }
+
+        if (array_key_exists('description', $body)) {
+            $hasUpdates = true;
+            $description = $this->readString('description');
+            if ($description === null || $description === '') {
+                $errors['description'] = ['Description cannot be blank.'];
+            } elseif ($description !== (string) $post->description) {
+                $post->description = $description;
+                $updatedRows[] = 'description';
+            }
+        }
+
+        $categoryIds = [];
+        $categoriesChanged = false;
+        if (array_key_exists('category_ids', $body)) {
+            $hasUpdates = true;
+            $categoryIds = $this->readCategoryIds();
+            if (empty($categoryIds)) {
+                $errors['category_ids'] = ['At least one category is required.'];
+            } else {
+                $existingIds = array_map('intval', Category::find()
+                    ->select('id')
+                    ->where(['id' => $categoryIds])
+                    ->column());
+                $missing = array_values(array_diff($categoryIds, $existingIds));
+                if (!empty($missing)) {
+                    $errors['category_ids'] = ['Unknown category id(s): ' . implode(', ', $missing) . '.'];
+                } else {
+                    $currentIds = array_map(
+                        fn (PostCategory $link) => (int) $link->categoryId,
+                        $post->postCategories
+                    );
+                    sort($currentIds);
+                    $categoriesChanged = $currentIds !== $categoryIds;
+                    if ($categoriesChanged) {
+                        $updatedRows[] = 'category_ids';
+                    }
+                }
+            }
+        }
+
+        $photo = UploadedFile::getInstanceByName('photo');
+        $newFilePath = null;
+        $oldFilePath = null;
+        $newPublicPath = null;
+        if ($photo !== null) {
+            $hasUpdates = true;
+            $photoError = $this->validatePhoto($photo);
+            if ($photoError !== null) {
+                $errors['photo'] = [$photoError];
+            } else {
+                $uploadDir = Yii::getAlias('@webroot/uploads/posts');
+                if (!is_dir($uploadDir)) {
+                    throw new ApiException(500, 'Upload directory is not configured');
+                }
+
+                $extension = strtolower((string) $photo->extension);
+                if ($extension === 'jpeg') {
+                    $extension = 'jpg';
+                }
+                $fileName = $this->makeFileName($extension !== '' ? $extension : 'jpg');
+                $newFilePath = $uploadDir . DIRECTORY_SEPARATOR . $fileName;
+                $newPublicPath = '/uploads/posts/' . $fileName;
+                $oldFilePath = $this->resolvePhotoFilePath($post->path);
+                $post->path = $newPublicPath;
+                $updatedRows[] = 'photo';
+            }
+        }
+
+        if (empty($errors) && !$hasUpdates) {
+            $errors['post'] = ['At least one field must be changed: title, description, category_ids, photo.'];
+        }
+
+        if (empty($errors) && empty($updatedRows)) {
+            $errors['post'] = ['No changes detected.'];
+        }
+
+        if (!empty($errors)) {
+            throw new ApiException(422, 'Validation error', $errors);
+        }
+
+        if ($newFilePath !== null && $photo !== null && !$this->saveUploadedPhoto($photo, $newFilePath)) {
+            throw new ApiException(500, 'Unable to save uploaded photo');
+        }
+
+        $transaction = Yii::$app->db->beginTransaction();
+        try {
+            if (!$post->save()) {
+                throw new ApiException(422, 'Validation error', $post->getErrors());
+            }
+
+            if ($categoriesChanged) {
+                PostCategory::deleteAll(['postId' => (int) $post->id]);
+                foreach ($categoryIds as $categoryId) {
+                    $link = new PostCategory();
+                    $link->postId = (int) $post->id;
+                    $link->categoryId = (int) $categoryId;
+                    if (!$link->save()) {
+                        throw new ApiException(500, 'Unable to attach category', $link->getErrors());
+                    }
+                }
+            }
+
+            $transaction->commit();
+        } catch (\Throwable $e) {
+            if ($transaction->getIsActive()) {
+                $transaction->rollBack();
+            }
+            if ($newFilePath !== null && is_file($newFilePath)) {
+                @unlink($newFilePath);
+            }
+            throw $e;
+        }
+
+        if ($newFilePath !== null && $oldFilePath !== null && $oldFilePath !== $newFilePath && is_file($oldFilePath)) {
+            @unlink($oldFilePath);
+        }
+
+        $post = Post::find()
+            ->where(['id' => (int) $post->id])
+            ->with(['user', 'postCategories.category'])
+            ->one();
+
+        return [
+            'message' => 'Post updated',
+            'updated_rows' => array_values($updatedRows),
             'post' => $this->serializePost($post),
         ];
     }
@@ -249,12 +419,20 @@ class PostController extends Controller
     protected function readString(string $name): ?string
     {
         $value = Yii::$app->request->post($name, null);
+        if ($value === null) {
+            $body = Yii::$app->request->getBodyParams();
+            $value = is_array($body) && array_key_exists($name, $body) ? $body[$name] : null;
+        }
         return is_string($value) ? trim($value) : null;
     }
 
     protected function readCategoryIds(): array
     {
         $raw = Yii::$app->request->post('category_ids', null);
+        if ($raw === null) {
+            $body = Yii::$app->request->getBodyParams();
+            $raw = is_array($body) && array_key_exists('category_ids', $body) ? $body['category_ids'] : null;
+        }
 
         $items = [];
         if (is_array($raw)) {
@@ -313,6 +491,15 @@ class PostController extends Controller
         }
 
         return null;
+    }
+
+    protected function saveUploadedPhoto(UploadedFile $photo, string $filePath): bool
+    {
+        if (is_uploaded_file((string) $photo->tempName)) {
+            return $photo->saveAs($filePath, false);
+        }
+
+        return @copy((string) $photo->tempName, $filePath);
     }
 
     protected function makeFileName(string $extension): string

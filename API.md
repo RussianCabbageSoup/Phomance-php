@@ -11,7 +11,7 @@
 - [Health](#health)
   - [`GET /`](#get-)
   - [`GET /api/health`](#get-apihealth)
-- [Пользователь](#пользователь)
+- [Авторизация](#авторизация-1)
   - [`POST /api/register`](#post-apiregister)
   - [`POST /api/login`](#post-apilogin)
   - [`POST /api/logout`](#post-apilogout)
@@ -19,6 +19,7 @@
   - [`GET /api/posts`](#get-apiposts)
   - [`GET /api/posts/{id}`](#get-apipostsid)
   - [`POST /api/posts`](#post-apiposts)
+  - [`PATCH /api/posts/{id}`](#patch-apipostsid)
   - [`DELETE /api/posts/{id}`](#delete-apipostsid)
 - [Категории](#категории)
   - [`GET /api/categories`](#get-apicategories)
@@ -32,6 +33,7 @@
   - [`PATCH /api/requests/{id}`](#patch-apirequestsid)
 - [Пользователи](#пользователи)
   - [`GET /api/users`](#get-apiusers)
+  - [`PATCH /api/users/me`](#patch-apiusersme)
   - [`DELETE /api/users/{id}`](#delete-apiusersid)
 
 ---
@@ -127,7 +129,7 @@ Authorization: Bearer {token}
 
 ---
 
-# Пользователь
+# Авторизация
 
 ## `POST /api/register`
 
@@ -393,6 +395,76 @@ Authorization: Bearer {token}
 | `422` | ошибка валидации — `Validation error`, ошибки в `errors.title` / `errors.description` / `errors.photo` / `errors.category_ids` |
 | `422` | `photo` отсутствует, не изображение допустимого типа или больше 10 МБ |
 | `422` | `category_ids` отсутствует или содержит несуществующие id |
+| `500` | каталог загрузки не настроен, не удалось сохранить файл или ошибка БД |
+
+---
+
+## `PATCH /api/posts/{id}`
+
+*Редактирует пост. Доступен автору поста или `ADMIN`.*
+
+*Запрос отправляется как `multipart/form-data` (из-за возможной замены фото) или как JSON, если фото не меняется. Нужно передать хотя бы одно изменяемое поле.*
+
+**Параметры запроса**
+
+| Params | Query | Body (multipart/form-data) |
+|---|---|---|
+| `id` — целое число | — | `title` — строка, опционально, до 255 символов |
+| — | — | `description` — строка, опционально |
+| — | — | `category_ids[]` — id категорий, опционально (минимум одна существующая). При передаче категории поста заменяются целиком |
+| — | — | `photo` — файл изображения, опционально: `jpg`/`jpeg`/`png`/`webp`, до 10 МБ |
+
+*Если переданное значение совпадает с текущим, оно не считается изменением. При замене фото старый файл удаляется из `web/uploads/posts`.*
+
+**Пример запроса**
+
+*Поля в виде JSON — для наглядности; фактически запрос отправляется как `multipart/form-data`, `photo` передаётся файлом.*
+
+```json
+{
+  "title": "Новый заголовок",
+  "description": "Новое описание",
+  "category_ids": [1, 2],
+  "photo": "new-photo.jpg"
+}
+```
+
+**Пример ответа** — `200 OK`
+
+```json
+{
+  "message": "Post updated",
+  "updated_rows": ["title", "description", "category_ids", "photo"],
+  "post": {
+    "id": 43,
+    "title": "Новый заголовок",
+    "description": "Новое описание",
+    "user_id": 7,
+    "user": { "id": 7, "username": "belchenko" },
+    "photo": "/uploads/posts/post_20261209_130601_abcdEFGHij.jpg",
+    "created_at": "2026-12-08T13:06:01+00:00",
+    "categories": [
+      { "id": 1, "name": "TOWN" },
+      { "id": 2, "name": "NATURE" }
+    ]
+  }
+}
+```
+
+*`updated_rows` — массив реально изменённых полей: `title`, `description`, `category_ids`, `photo`. Формат объекта `post` совпадает с `GET /api/posts/{id}`.*
+
+**Ошибки**
+
+| Код | Условие |
+|---|---|
+| `401` | нет cookie и заголовка `Authorization`; токен невалиден или просрочен |
+| `403` | пользователь не автор поста и не `ADMIN` — `Forbidden`, ошибка в `errors.post` |
+| `404` | пост не найден — `Post not found` |
+| `404` | `{id}` не число — route-style `PATCH /api/posts/abc is not found` |
+| `422` | не передано ни одного изменяемого поля или значения совпадают с текущими — `errors.post` |
+| `422` | ошибка валидации — ошибки в `errors.title` / `errors.description` / `errors.photo` / `errors.category_ids` |
+| `422` | `photo` не изображение допустимого типа или больше 10 МБ |
+| `422` | `category_ids` передан, но пустой или содержит несуществующие id |
 | `500` | каталог загрузки не настроен, не удалось сохранить файл или ошибка БД |
 
 ---
@@ -781,6 +853,60 @@ Authorization: Bearer {token}
 |---|---|
 | `401` | нет cookie и заголовка `Authorization`; токен невалиден или просрочен |
 | `403` | у пользователя нет роли `ADMIN` — `Forbidden`, в `errors.role` требуется роль |
+| `500` | ошибка БД |
+
+---
+
+## `PATCH /api/users/me`
+
+*Обновляет профиль текущего пользователя. Доступен любому авторизованному пользователю. Роли через этот метод не меняются.*
+
+**Параметры запроса**
+
+| Params | Query | Body |
+|---|---|---|
+| — | — | `current_password` — строка, обязательная (текущий пароль) |
+| — | — | `username` — строка, опционально, до 255 символов, уникальная |
+| — | — | `email` — строка, опционально, валидный email, уникальный |
+| — | — | `new_password` — строка, опционально, минимум 6 символов |
+
+*Нужно передать хотя бы одно из полей: `username`, `email`, `new_password`. Если переданное значение совпадает с текущим, оно не считается изменением.*
+
+**Пример запроса**
+```json
+{
+  "current_password": "paSSword123",
+  "username": "new_name",
+  "email": "new@example.com",
+  "new_password": "newPaSSword123"
+}
+```
+
+**Пример ответа** — `200 OK`
+```json
+{
+  "message": "Profile updated",
+  "updated_rows": ["username", "email", "password"],
+  "user": {
+    "id": 7,
+    "username": "new_name",
+    "email": "new@example.com",
+    "roles": ["ADMIN", "USER"],
+    "created_at": "2026-12-01T09:00:00+00:00"
+  }
+}
+```
+
+*`updated_rows` — массив реально изменённых полей: `username`, `email`, `password`.*
+
+**Ошибки**
+
+| Код | Условие |
+|---|---|
+| `401` | нет cookie и заголовка `Authorization`; токен невалиден или просрочен |
+| `422` | `current_password` отсутствует или неверный — ошибка в `errors.current_password` |
+| `422` | не передано ни одного изменяемого поля или значения совпадают с текущими — `errors.user` |
+| `422` | `username`/`email`/`new_password` не проходят валидацию или `username`/`email` уже заняты |
 | `500` | ошибка БД |
 
 ---

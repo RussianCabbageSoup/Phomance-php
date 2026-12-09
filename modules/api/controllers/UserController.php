@@ -9,6 +9,7 @@ use app\modules\api\components\CookieAuth;
 use app\modules\api\components\RoleGuardTrait;
 use app\modules\api\exceptions\ApiException;
 use app\utils\Helpers;
+use Yii;
 use yii\filters\auth\CompositeAuth;
 use yii\filters\auth\HttpBearerAuth;
 use yii\rest\Controller;
@@ -39,6 +40,87 @@ class UserController extends Controller
             ->all();
 
         return array_map(fn (User $user) => $this->serializeUser($user), $users);
+    }
+
+    public function actionUpdate()
+    {
+        $user = $this->currentUser();
+        $body = Yii::$app->request->getBodyParams();
+        if (!is_array($body)) {
+            $body = [];
+        }
+
+        $errors = [];
+
+        $currentPassword = $this->readBodyString($body, 'current_password');
+        if ($currentPassword === null || $currentPassword === '') {
+            $errors['current_password'] = ['Current password is required.'];
+        } elseif (!$user->validatePassword($currentPassword)) {
+            $errors['current_password'] = ['Current password is incorrect.'];
+        }
+
+        $updatedRows = [];
+
+        if (array_key_exists('username', $body)) {
+            $username = $this->readBodyString($body, 'username');
+            if ($username === null || $username === '') {
+                $errors['username'] = ['Username cannot be blank.'];
+            } elseif (mb_strlen($username) > 255) {
+                $errors['username'] = ['Username should contain at most 255 characters.'];
+            } elseif ($username !== (string) $user->username) {
+                $user->username = $username;
+                $updatedRows[] = 'username';
+            }
+        }
+
+        if (array_key_exists('email', $body)) {
+            $email = $this->readBodyString($body, 'email');
+            if ($email === null || $email === '') {
+                $errors['email'] = ['Email cannot be blank.'];
+            } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                $errors['email'] = ['Email is not a valid email address.'];
+            } elseif (mb_strlen($email) > 255) {
+                $errors['email'] = ['Email should contain at most 255 characters.'];
+            } elseif (mb_strtolower($email) !== mb_strtolower((string) $user->email)) {
+                $user->email = $email;
+                $updatedRows[] = 'email';
+            }
+        }
+
+        if (array_key_exists('new_password', $body)) {
+            $newPassword = $this->readBodyString($body, 'new_password');
+            if ($newPassword === null || $newPassword === '') {
+                $errors['new_password'] = ['New password cannot be blank.'];
+            } elseif (strlen($newPassword) < 6) {
+                $errors['new_password'] = ['New password should contain at least 6 characters.'];
+            } elseif (!$user->validatePassword($newPassword)) {
+                $user->password = Yii::$app->security->generatePasswordHash($newPassword);
+                $updatedRows[] = 'password';
+            }
+        }
+
+        $hasUpdates = array_key_exists('username', $body)
+            || array_key_exists('email', $body)
+            || array_key_exists('new_password', $body);
+        if (empty($errors) && (!$hasUpdates || empty($updatedRows))) {
+            $errors['user'] = ['At least one field must be changed: username, email, new_password.'];
+        }
+
+        if (!empty($errors)) {
+            throw new ApiException(422, 'Validation error', $errors);
+        }
+
+        if (!$user->save()) {
+            throw new ApiException(422, 'Validation error', $user->getErrors());
+        }
+
+        $user->refreshRoles();
+
+        return [
+            'message' => 'Profile updated',
+            'updated_rows' => $updatedRows,
+            'user' => $this->serializeUser($user),
+        ];
     }
 
     public function actionDelete($id)
@@ -99,6 +181,15 @@ class UserController extends Controller
             'roles' => $user->getRoleNames(),
             'created_at' => $this->toIso8601($user->createdAt),
         ];
+    }
+
+    protected function readBodyString(array $body, string $name): ?string
+    {
+        if (!array_key_exists($name, $body) || !is_string($body[$name])) {
+            return null;
+        }
+
+        return trim($body[$name]);
     }
 
     protected function toIso8601(?string $value): ?string

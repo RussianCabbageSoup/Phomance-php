@@ -22,7 +22,8 @@ $config = [
             'cookieValidationKey' => 'giunwh4789thw39502398hmv',
             'enableCsrfValidation' => false,
             'parsers' => [
-                'application/json' => yii\web\JsonParser::class
+                'application/json' => yii\web\JsonParser::class,
+                'multipart/form-data' => 'yii\web\MultipartFormDataParser',
             ]
         ],
         'response' => [
@@ -89,7 +90,7 @@ $config = [
                 'PATCH api/requests/<id:\d+>'   => 'api/request/update',
 
                 'GET api/users'               => 'api/user/index',
-                'PATCH api/users/<id:\d+>'    => 'api/user/update',
+                'PATCH api/users/me'          => 'api/user/update',
                 'DELETE api/users/<id:\d+>'   => 'api/user/delete',
             ],
         ],

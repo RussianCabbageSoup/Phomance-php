@@ -18,6 +18,7 @@ REST API фотогалереи на Yii2. Пользователи регист
 | `GET /api/posts` | список постов с автором и категориями | нет |
 | `GET /api/posts/{id}` | один пост | нет |
 | `POST /api/posts` | создание поста с фото (multipart/form-data) | `CREATOR` / `ADMIN` |
+| `PATCH /api/posts/{id}` | редактирование поста (поля/фото/категории) | автор / `ADMIN` |
 | `DELETE /api/posts/{id}` | удаление поста | автор / `ADMIN` |
 | `GET /api/categories` | список категорий | нет |
 | `GET /api/categories/{id}` | одна категория | нет |
@@ -28,6 +29,7 @@ REST API фотогалереи на Yii2. Пользователи регист
 | `GET /api/requests` | список заявок | `ADMIN` |
 | `PATCH /api/requests/{id}` | модерация заявки | `ADMIN` |
 | `GET /api/users` | список пользователей с ролями | `ADMIN` |
+| `PATCH /api/users/me` | изменение своего профиля (нужен текущий пароль) | да |
 | `DELETE /api/users/{id}` | удаление пользователя и его постов | `ADMIN` |
 
 Полное описание запросов, ответов и ошибок — в [API.md](API.md).
